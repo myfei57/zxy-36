@@ -56,20 +56,57 @@ func (s *Service) Update(m *Message) error {
 	return s.persist(m)
 }
 
-// PersistBatch allocates sequence numbers and persists the batch, advancing the
-// allocator only for messages that were durably written.
-func (s *Service) PersistBatch(msgs []*Message) (int, error) {
-	numbers, err := s.alloc.NextBatch(len(msgs))
+// RestoreAllocator advances the sequence allocator past the highest sequence
+// number already on disk, so a restart never hands out a number that was
+// already assigned. It scans both locally persisted messages and broadcast
+// receipts to cover the single- and batch-send paths.
+func (s *Service) RestoreAllocator() error {
+	items, err := s.List()
 	if err != nil {
-		return 0, err
+		return err
 	}
+	var last uint64
+	for i := range items {
+		if items[i].Seq > last {
+			last = items[i].Seq
+		}
+	}
+	names, err := s.json.List("broadcast/sent")
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		var m Message
+		if err := s.json.Load("broadcast/sent/"+name, &m); err != nil {
+			continue
+		}
+		if m.Seq > last {
+			last = m.Seq
+		}
+	}
+	if last > 0 {
+		s.alloc.Restore(last + 1)
+	}
+	return nil
+}
+
+// PersistBatch allocates a sequence number and persists each message under the
+// allocator lock, so the durable frontier advances strictly with messages that
+// actually landed on disk. A failed write rewinds its number in place, leaving
+// the assigned range gap-free even when the broadcast drainer reserves numbers
+// concurrently.
+func (s *Service) PersistBatch(msgs []*Message) (int, error) {
 	written := 0
 	for index, m := range msgs {
-		m.Seq = numbers[index]
 		if m.State == "" {
 			m.State = StatePending
 		}
-		if err := s.persist(m); err != nil {
+		_, err := s.alloc.Allocate(func(n uint64) error {
+			m.Seq = n
+			return s.persist(m)
+		})
+		if err != nil {
+			m.Seq = 0
 			return written, fmt.Errorf("persist message %d (%s): %w", index, m.ID, err)
 		}
 		written = index + 1
