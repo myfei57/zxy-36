@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>V2XRSU 路侧单元消息分发平台</title>
+  <style>
+    body { font-family: "Microsoft YaHei", sans-serif; margin: 2rem; background: #f5f7fa; color: #222; }
+    h1 { font-size: 1.4rem; }
+    nav a { margin-right: 1rem; text-decoration: none; color: #0b5cad; }
+    #status { margin-top: 1rem; padding: 1rem; background: #fff; border: 1px solid #d9dee5; }
+  </style>
+</head>
+<body>
+  <h1>V2XRSU 车路协同路侧单元消息分发平台</h1>
+  <nav>
+    <a href="/ui/rsu">RSU 状态</a>
+    <a href="/ui/messages">消息广播</a>
+    <a href="/ui/relays">中继链路</a>
+    <a href="/ui/certs">证书管理</a>
+  </nav>
+  <div id="status">加载中…</div>
+  <script>
+    fetch("/api/status").then(r => r.json()).then(s => {
+      document.getElementById("status").textContent =
+        "服务运行正常，时间 " + s.time + "，数据目录 " + s.data + "，下一序号 " + s.queue.next;
+    });
+  </script>
+</body>
+</html>
