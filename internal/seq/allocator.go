@@ -55,8 +55,13 @@ func (a *Allocator) Current() uint64 {
 	return a.next
 }
 
-// NextBatch reserves count numbers without synchronization.
+// NextBatch reserves count numbers atomically. It takes the allocator lock so
+// concurrent callers (e.g. two broadcast sessions running during morning peak)
+// cannot observe or advance the same reservation cursor, which would hand the
+// same number to more than one message and corrupt downstream deduplication.
 func (a *Allocator) NextBatch(count int) ([]uint64, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	out := make([]uint64, count)
 	for i := range out {
 		out[i] = a.next
