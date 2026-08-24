@@ -26,7 +26,6 @@ type Service struct {
 	audit  *audit.Service
 	outbox *Outbox
 	loop   *LoopGuard
-	leaseOK map[string]bool
 }
 
 // NewService wires the relay worker.
@@ -39,7 +38,6 @@ func NewService(json *store.JSONStore, clk clock.Clock, leases *rsu.LeaseStore, 
 		audit:  auditSvc,
 		outbox: NewOutbox(json),
 		loop:   NewLoopGuard(topo),
-		leaseOK: map[string]bool{},
 	}
 }
 
@@ -51,16 +49,15 @@ func (s *Service) DedupCount() int {
 // Rebroadcast forwards a pending message over a relay link only while the link
 // lease is still live.
 func (s *Service) Rebroadcast(linkID string, m *msg.Message) error {
-	ok, cached := s.leaseOK[linkID]
-	if !cached {
-		state, err := s.leases.State(linkID, s.clk.Now())
-		if err != nil {
-			return err
-		}
-		ok = state != rsu.LeaseExpired
-		s.leaseOK[linkID] = ok
+	// Re-evaluate the lease against the current instant on every rebroadcast.
+	// Caching the decision would let forwarding keep running on a link whose
+	// lease expired since the last check, so a relay keeps pushing onto a
+	// dead link instead of stopping the moment the lease lapses.
+	state, err := s.leases.State(linkID, s.clk.Now())
+	if err != nil {
+		return err
 	}
-	if !ok {
+	if state == rsu.LeaseExpired {
 		return rsu.ErrLeaseExpired
 	}
 	return s.forward(linkID, m)

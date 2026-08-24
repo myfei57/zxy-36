@@ -122,7 +122,9 @@ func (s *LeaseStore) Current(linkID string) (Lease, error) {
 }
 
 // State evaluates the lease against the given instant: active before expiry,
-// expiring inside the grace window, expired afterwards.
+// expiring inside the grace window, expired afterwards. A lease that has been
+// forcibly revoked (State == LeaseExpired) stays expired regardless of the
+// clock, so an explicit Expire cannot be undone by the passage of time.
 func (s *LeaseStore) State(linkID string, now time.Time) (LeaseState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -130,7 +132,17 @@ func (s *LeaseStore) State(linkID string, now time.Time) (LeaseState, error) {
 	if !ok {
 		return LeaseExpired, fmt.Errorf("lease %s not found", linkID)
 	}
-	return lease.State, nil
+	if lease.State == LeaseExpired {
+		return LeaseExpired, nil
+	}
+	switch {
+	case now.Before(lease.ExpiresAt):
+		return LeaseActive, nil
+	case now.Before(lease.ExpiresAt.Add(lease.Grace)):
+		return LeaseExpiring, nil
+	default:
+		return LeaseExpired, nil
+	}
 }
 
 // List returns all leases.
