@@ -66,6 +66,9 @@ func Wire(dataDir string, demo bool, demoStart string) (*Components, error) {
 	relaySvc := relay.NewService(jsonStore, clk, leaseStore, nsReg.Topology(), dedup, auditSvc)
 	queue := broadcast.NewQueue(32)
 	msgSvc := msg.NewService(jsonStore, clk, gate, queue, auditSvc, alloc)
+	if err := msgSvc.RestoreAllocator(); err != nil {
+		return nil, fmt.Errorf("restore sequence allocator: %w", err)
+	}
 	receiver := msg.NewReceiver(jsonStore, clk, win)
 	signer := broadcast.NewSigner(certMgr)
 	session := broadcast.NewSession(alloc, signer, relaySvc, jsonStore, auditSvc, msgSvc)
