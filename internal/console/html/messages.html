@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>消息广播</title>
+  <style>
+    body { font-family: "Microsoft YaHei", sans-serif; margin: 2rem; background: #f5f7fa; color: #222; }
+    table { border-collapse: collapse; background: #fff; width: 100%; }
+    th, td { border: 1px solid #d9dee5; padding: .5rem; text-align: left; }
+    form { margin: 1rem 0; }
+  </style>
+</head>
+<body>
+  <h1>消息广播</h1>
+  <table id="table">
+    <thead><tr><th>ID</th><th>类型</th><th>优先级</th><th>目标</th><th>序号</th><th>状态</th><th>事件时间</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <form id="form">
+    <select name="kind">
+      <option value="signal">红绿灯</option>
+      <option value="traffic">路况</option>
+      <option value="incident">事故</option>
+      <option value="roadwork">施工</option>
+    </select>
+    <select name="priority">
+      <option value="100">signal</option>
+      <option value="90">high</option>
+      <option value="50">normal</option>
+      <option value="10">low</option>
+    </select>
+    <input name="target" placeholder="目标（link:xxx 走中继）" required>
+    <input name="payload" placeholder="内容" required>
+    <button type="submit">发送</button>
+  </form>
+  <script>
+    async function load() {
+      const data = await fetch("/api/messages").then(r => r.json());
+      const list = data.messages || [];
+      const body = document.querySelector("#table tbody");
+      body.innerHTML = "";
+      for (const item of list) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td>" + item.id + "</td><td>" + item.kind +
+          "</td><td>" + item.priority + "</td><td>" + item.target +
+          "</td><td>" + item.seq + "</td><td>" + item.state +
+          "</td><td>" + item.event_at + "</td>";
+        body.appendChild(tr);
+      }
+    }
+    document.getElementById("form").addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const data = new FormData(ev.target);
+      await fetch("/api/messages", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          kind: data.get("kind"),
+          priority: parseInt(data.get("priority"), 10),
+          target: data.get("target"),
+          payload: data.get("payload")
+        })
+      });
+      await load();
+    });
+    load();
+  </script>
+</body>
+</html>
