@@ -74,6 +74,12 @@ func (s *Service) Enqueue(m *Message) error {
 
 func (s *Service) enqueueLocked(m *Message) error {
 	if s.queue.Len() >= s.queue.Capacity() {
+		// A queued message of equal or higher priority than the newcomer is
+		// protected: never displace it to make room. Only a strictly more
+		// important message may evict the least important queued one.
+		if m.Priority <= s.queue.MinPriority() {
+			return ErrPriorityProtected
+		}
 		evicted, ok := s.queue.DequeueMin()
 		if !ok {
 			return fmt.Errorf("queue full but nothing evictable")
