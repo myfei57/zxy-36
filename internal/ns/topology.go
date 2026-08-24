@@ -52,10 +52,13 @@ func (t *Topology) Update(edges map[string][]string) (int64, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	oldEdges := t.edges
+	oldVersion := t.version
 	next := normalizeEdges(edges)
 	t.edges = next
+	t.version++
 	if err := t.json.Save(topologyDoc, TopologySnapshot{Version: t.version, Edges: next}); err != nil {
 		t.edges = oldEdges
+		t.version = oldVersion
 		return 0, err
 	}
 	return t.version, nil
