@@ -79,15 +79,17 @@ func (q *Queue) Dequeue() (*msg.Message, bool) {
 	return m, true
 }
 
-// DequeueMin removes and returns the lowest-priority message.
+// DequeueMin removes and returns the lowest-priority message. The queue is
+// kept highest-priority first, so the least important message is the tail.
 func (q *Queue) DequeueMin() (*msg.Message, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if len(q.items) == 0 {
 		return nil, false
 	}
-	m := q.items[0]
-	q.items = q.items[1:]
+	last := len(q.items) - 1
+	m := q.items[last]
+	q.items = q.items[:last]
 	return m, true
 }
 
